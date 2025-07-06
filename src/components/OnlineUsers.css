@@ -1,0 +1,24 @@
+.online-users {
+  padding: 8px 12px;
+  background-color: #f1f8ff;
+  border-radius: 6px;
+  margin-top: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.online-users h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #0288d1;
+  font-weight: 600;
+}
+
+.online-user-item {
+  font-size: 13px;
+  color: #333;
+  padding: 2px 0;
+  word-break: break-word;
+}
