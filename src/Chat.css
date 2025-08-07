@@ -475,4 +475,28 @@ body, html, #root {
   background-color: #ffd54f;
 }
 
+.chat-header {
+  background-color: #2d3748;
+  color: white;
+  padding: 16px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid #4a5568;
+  font-size: 20px;
+}
+
+.chat-header h2 {
+  margin: 0;
+  font-weight: 500;
+  font-size: 20px;
+  color: #f7fafc;
+  word-break: break-word;
+}
+
+/* Optional if you want to emphasize the user's name */
+.chat-header h2 span {
+  font-weight: bold;
+  color: #90cdf4; /* Light blue highlight */
+}
 

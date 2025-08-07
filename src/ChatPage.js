@@ -42,7 +42,6 @@ const formatDateLabel = (timestamp) => {
 
 const sanitizeEmail = (email) => email.replace(/\./g, "_");
 
-// Perspective API config - insert your API key here
 const PERSPECTIVE_API_KEY = "AIzaSyBc5S4mIW79pe0isKNpm-y-E3MW4_Ef3BI";
 const PERSPECTIVE_URL = `https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze?key=${PERSPECTIVE_API_KEY}`;
 
@@ -71,10 +70,9 @@ async function checkToxicity(text) {
     return false;
   } catch (error) {
     console.error("Perspective API error:", error);
-    // Fail-safe: allow message if API call fails
     return false;
   }
-};
+}
 
 function ChatPage() {
   const [content, setContent] = useState("");
@@ -94,6 +92,8 @@ function ChatPage() {
     const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
+        localStorage.setItem("userName", currentUser.displayName || currentUser.email);
+
         const userRef = ref(database, `onlineUsers/${currentUser.uid}`);
         set(userRef, { email: currentUser.email });
 
@@ -171,7 +171,6 @@ function ChatPage() {
     }
   }, [searchQuery, messages]);
 
-  // Send message with toxicity check and auto-answer
   const sendMessage = async () => {
     if (!user || !content.trim()) {
       setError("Please log in and enter a message.");
@@ -182,61 +181,50 @@ function ChatPage() {
     setAutoAnswer(null);
 
     try {
-      // 1. Toxicity check
       const isToxic = await checkToxicity(content.trim());
       if (isToxic) {
         setError("Message rejected due to toxic content.");
         return;
       }
 
-      // 2. Push user's message to Firebase
       const newMsgRef = await push(ref(database, "messages"), {
         user: user.email,
+        displayName: user.displayName || "Unknown",
         content: content.trim(),
         timestamp: Date.now(),
         ...(replyTo ? { answerTo: replyTo } : {}),
       });
 
-      // 3. Load all messages to find answered questions for auto-answer
       const snapshot = await get(ref(database, "messages"));
       const allMessages = snapshot.val() || {};
 
-      // Build array of messages with ids
       const messagesArray = Object.entries(allMessages)
         .map(([id, msg]) => (msg && msg.timestamp ? { id, ...msg } : null))
         .filter(Boolean);
 
-      // Extract messages that are questions answered by others
       const answeredQuestions = messagesArray.filter((q) =>
         messagesArray.some((m) => m.answerTo === q.id)
       );
 
-      // Fuse.js search on answered questions
       const fuse = new Fuse(answeredQuestions, { keys: ["content"], threshold: 0.4 });
       const matches = fuse.search(content.trim());
 
       if (matches.length > 0) {
         const matchedQuestion = matches[0].item;
-        // Find the answer message to that question
         const matchedAnswer = messagesArray.find((m) => m.answerTo === matchedQuestion.id);
         if (matchedAnswer) {
-          // Post AutoBot reply
           await push(ref(database, "messages"), {
             user: "AutoBot",
             content: matchedAnswer.content,
             timestamp: Date.now(),
             answerTo: newMsgRef.key,
           });
-
           setAutoAnswer(matchedAnswer.content);
         }
       }
 
-      // Clear input and reply state
       setContent("");
       setReplyTo(null);
-
-      // Remove typing indicator
       remove(ref(database, `typing/${sanitizeEmail(user.email)}`));
     } catch (err) {
       setError("Network or Firebase error: " + err.message);
@@ -282,7 +270,6 @@ function ChatPage() {
     importantKeywords.some((word) => text.toLowerCase().includes(word));
 
   const findOriginalMessage = (id) => messages.find((msg) => msg.id === id);
-
   const getReadByList = (readBy) => {
     if (!readBy) return [];
     return Object.keys(readBy).map((emailKey) => emailKey.replace(/_/g, "."));
@@ -314,17 +301,11 @@ function ChatPage() {
 
       <main className="chat-main">
         <header className="chat-header">
-          <h2>Smart Community Chat</h2>
+          <h2>Smart Community Chat — Welcome, {user.displayName || user.email} 👋</h2>
           {replyTo && (
             <div className="reply-banner">
               Replying to: <em>{findOriginalMessage(replyTo)?.content || "Original message"}</em>
-              <button
-                onClick={() => setReplyTo(null)}
-                className="cancel-reply-btn"
-                aria-label="Cancel reply"
-              >
-                ×
-              </button>
+              <button onClick={() => setReplyTo(null)} className="cancel-reply-btn">×</button>
             </div>
           )}
         </header>
@@ -346,7 +327,7 @@ function ChatPage() {
             (() => {
               let lastDate = null;
               return filteredMessages.map((msg) => {
-                const { id, user: sender, content, answerTo, timestamp, deleted, readBy } = msg;
+                const { id, user: sender, displayName, content, answerTo, timestamp, deleted, readBy } = msg;
                 if (!timestamp) return null;
                 const isCurrentUser = sender === user.email;
                 const isBot = sender === "AutoBot";
@@ -364,12 +345,10 @@ function ChatPage() {
                       </div>
                     )}
                     <div
-                      className={`message-bubble ${
-                        isCurrentUser ? "my-message" : isBot ? "bot-message" : "other-message"
-                      } ${isHighlighted(content) ? "highlighted" : ""}`}
+                      className={`message-bubble ${isCurrentUser ? "my-message" : isBot ? "bot-message" : "other-message"} ${isHighlighted(content) ? "highlighted" : ""}`}
                     >
                       <div className="message-header">
-                        <strong>{sender}</strong>
+                        <strong>{sender === "AutoBot" ? "AutoBot" : displayName || sender}</strong>
                         {isHighlighted(content) && <span className="highlight-star">★</span>}
                       </div>
 
@@ -382,22 +361,20 @@ function ChatPage() {
                             onKeyDown={(e) => e.key === "Enter" && handleSaveEdit(id)}
                             className="edit-input"
                           />
-                          <button onClick={() => handleSaveEdit(id)} className="save-edit-btn">
-                            ✅
-                          </button>
-                          <button
-                            onClick={() => setEditingMessageId(null)}
-                            className="cancel-edit-btn"
-                          >
-                            ✖️
-                          </button>
+                          <button onClick={() => handleSaveEdit(id)} className="save-edit-btn">✅</button>
+                          <button onClick={() => setEditingMessageId(null)} className="cancel-edit-btn">✖️</button>
                         </div>
                       ) : (
                         <>
-                          <div className="message-content">{deleted ? <em>[message deleted]</em> : content}</div>
+                          <div className="message-content">
+                            {deleted ? <em>[message deleted]</em> : content}
+                          </div>
                           <div className="message-footer">
                             <span className="message-timestamp">
-                              {new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                              {new Date(timestamp).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
                             </span>
                           </div>
                         </>
@@ -411,23 +388,14 @@ function ChatPage() {
 
                       {!deleted && (
                         <div className="message-actions">
-                          <button className="reply-btn" onClick={() => setReplyTo(id)}>
-                            Reply
-                          </button>
+                          <button className="reply-btn" onClick={() => setReplyTo(id)}>Reply</button>
                           {isCurrentUser && editingMessageId !== id && (
                             <>
-                              <button
-                                className="edit-btn"
-                                onClick={() => {
-                                  setEditingMessageId(id);
-                                  setEditingContent(content);
-                                }}
-                              >
-                                ✏️ Edit
-                              </button>
-                              <button className="delete-btn" onClick={() => handleDeleteMessage(id)}>
-                                🗑️ Delete
-                              </button>
+                              <button className="edit-btn" onClick={() => {
+                                setEditingMessageId(id);
+                                setEditingContent(content);
+                              }}>✏️ Edit</button>
+                              <button className="delete-btn" onClick={() => handleDeleteMessage(id)}>🗑️ Delete</button>
                             </>
                           )}
                         </div>
@@ -448,9 +416,7 @@ function ChatPage() {
               });
             })()
           )}
-
           {typingUsers.length > 0 && <div className="typing-indicator">{typingUsers.join(", ")} is typing...</div>}
-
           <div ref={messagesEndRef} />
         </section>
 
@@ -470,9 +436,7 @@ function ChatPage() {
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
               aria-label="Message input"
             />
-            <button onClick={sendMessage} aria-label="Send message">
-              Send
-            </button>
+            <button onClick={sendMessage} aria-label="Send message">Send</button>
           </div>
         </footer>
       </main>
